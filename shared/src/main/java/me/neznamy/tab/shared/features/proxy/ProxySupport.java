@@ -68,6 +68,7 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
         registerMessage(PlayerQuit.class, PlayerQuit::new);
         registerMessage(PlayerSync.class, PlayerSync::new);
         registerMessage(PlayerSyncRequest.class, PlayerSyncRequest::new);
+        registerMessage(ProxyQuit.class, in -> new ProxyQuit());
         registerMessage(ServerSwitch.class, ServerSwitch::new);
         registerMessage(UpdateVanishStatus.class, UpdateVanishStatus::new);
         TAB.getInstance().debug("[Proxy Support] Using channel name: " + channelName);
@@ -185,6 +186,20 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
     }
 
     /**
+     * Removes all players connected to specified proxy.
+     *
+     * @param   proxy
+     *          ID of proxy that is no longer running
+     */
+    public void removeProxy(@NotNull String proxy) {
+        lastMessages.remove(proxy);
+        lastRequests.remove(proxy);
+        for (ProxyPlayer player : proxyPlayers.values()) {
+            if (player.getProxy().equals(proxy)) removePlayer(player);
+        }
+    }
+
+    /**
      * Removes player who is no longer connected to another proxy.
      *
      * @param   player
@@ -211,7 +226,7 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
 
     @Override
     public void unload() {
-        for (TabPlayer p : TAB.getInstance().getOnlinePlayers()) onQuit(p);
+        sendMessage(new ProxyQuit());
         unregister();
     }
 

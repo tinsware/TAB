@@ -11,6 +11,9 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import lombok.Getter;
 import me.neznamy.tab.shared.ProjectVariables;
 import me.neznamy.tab.shared.TAB;
+import me.neznamy.tab.shared.TabConstants;
+import me.neznamy.tab.shared.cpu.CaughtTask;
+import me.neznamy.tab.shared.features.proxy.ProxySupport;
 import me.neznamy.tab.shared.util.ReflectionUtils;
 import org.bstats.velocity.Metrics;
 import org.jetbrains.annotations.Nullable;
@@ -75,6 +78,11 @@ public class VelocityTAB {
     @Subscribe
     public void onProxyShutdown(@Nullable ProxyShutdownEvent event) {
         if (TAB.getInstance() == null) return;
+        if (!TAB.getInstance().isPluginDisabled()) {
+            // Velocity does not wait for the task below before exiting, let other proxies know about the shutdown first
+            ProxySupport proxy = TAB.getInstance().getFeatureManager().getFeature(TabConstants.Feature.PROXY_SUPPORT);
+            if (proxy != null) new CaughtTask(proxy::unload).run();
+        }
         // Fix race condition as Velocity calls DisconnectEvent for each player before this event
         TAB.getInstance().getCPUManager().runTask(() -> TAB.getInstance().unload());
     }
