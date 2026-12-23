@@ -24,6 +24,12 @@ public class ProxySupportConfiguration {
     @NotNull private final String rabbitmqExchange;
     @NotNull private final String rabbitmqUrl;
 
+    /** How often should list of all players be sent to other proxies, in seconds */
+    private final int syncInterval;
+
+    /** How long can another proxy stay silent before its players are removed, in seconds */
+    private final int syncTimeout;
+
     /**
      * Returns instance of this class created from given configuration section. If there are
      * issues in the configuration, console warns are printed.
@@ -35,7 +41,7 @@ public class ProxySupportConfiguration {
     @NotNull
     public static ProxySupportConfiguration fromSection(@NotNull ConfigurationSection section) {
         // Check keys
-        section.checkForUnknownKey(Arrays.asList("enabled", "channel-name-suffix", "type", "plugin", "redis", "rabbitmq"));
+        section.checkForUnknownKey(Arrays.asList("enabled", "channel-name-suffix", "type", "plugin", "redis", "rabbitmq", "sync-interval", "sync-timeout"));
 
         // Check type
         List<String> supportedTypes = Arrays.asList("PLUGIN", "REDIS", "RABBITMQ");
@@ -57,6 +63,17 @@ public class ProxySupportConfiguration {
         String rabbitmqExchange = rabbitmq.getString("exchange", "plugin");
         String rabbitmqUrl = rabbitmq.getString("url", "amqp://guest:guest@localhost:5672/%2F");
 
+        // These are optional to not require changes in existing configs
+        Integer syncInterval = section.getInt("sync-interval");
+        Integer syncTimeout = section.getInt("sync-timeout");
+        if (syncInterval == null) syncInterval = 10;
+        if (syncTimeout == null) syncTimeout = 30;
+        if (syncInterval < 1 || syncTimeout <= syncInterval) {
+            section.startupWarn("Option sync-interval must be at least 1 and sync-timeout must be higher than sync-interval. Using 10 and 30.");
+            syncInterval = 10;
+            syncTimeout = 30;
+        }
+
         return new ProxySupportConfiguration(
                 section,
                 type,
@@ -64,7 +81,9 @@ public class ProxySupportConfiguration {
                 pluginName,
                 redisUrl,
                 rabbitmqExchange,
-                rabbitmqUrl
+                rabbitmqUrl,
+                syncInterval,
+                syncTimeout
         );
     }
 }

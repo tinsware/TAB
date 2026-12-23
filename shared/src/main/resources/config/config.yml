@@ -255,6 +255,10 @@ proxy-support:
   rabbitmq:
     exchange: 'plugin'
     url: 'amqp://guest:guest@localhost:5672/%2F'
+  # How often should each proxy send list of its players to other proxies (in seconds)
+  sync-interval: 10
+  # Players of a proxy that has not sent anything for this long are removed (in seconds)
+  sync-timeout: 30
 
 components:
   minimessage-support: true

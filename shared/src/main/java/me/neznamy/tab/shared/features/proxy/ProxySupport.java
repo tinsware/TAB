@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
@@ -50,12 +51,23 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
     /** ID generator for messages requiring an ID */
     private final AtomicLong idCounter = new AtomicLong(0);
 
+    /** Minimum delay between requests for players of the same proxy */
+    private static final int REQUEST_COOLDOWN_MILLIS = 5000;
+
+    /** Time when the last message from each of the other proxies was received */
+    @NotNull private final Map<String, Long> lastMessages = new ConcurrentHashMap<>();
+
+    /** Time when players of each of the other proxies were last requested */
+    @NotNull private final Map<String, Long> lastRequests = new ConcurrentHashMap<>();
+
     protected ProxySupport(@NotNull String channelName) {
         this.channelName = channelName;
         registerMessage(Load.class, Load::new);
         registerMessage(LoadRequest.class, in -> new LoadRequest());
         registerMessage(PlayerJoin.class, PlayerJoin::new);
         registerMessage(PlayerQuit.class, PlayerQuit::new);
+        registerMessage(PlayerSync.class, PlayerSync::new);
+        registerMessage(PlayerSyncRequest.class, PlayerSyncRequest::new);
         registerMessage(ServerSwitch.class, ServerSwitch::new);
         registerMessage(UpdateVanishStatus.class, UpdateVanishStatus::new);
         TAB.getInstance().debug("[Proxy Support] Using channel name: " + channelName);
@@ -77,6 +89,7 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
         ByteArrayDataInput in = ByteStreams.newDataInput(Base64.getDecoder().decode(msg));
         String proxy = in.readUTF();
         if (proxy.equals(this.proxy.toString())) return; // Message coming from current proxy
+        lastMessages.put(proxy, currentTimeMillis());
         String action = in.readUTF();
         Function<ByteArrayDataInput, ProxyMessage> function = stringToClass.get(action);
         if (function == null) {
@@ -126,6 +139,49 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
         register();
         for (TabPlayer p : TAB.getInstance().getOnlinePlayers()) onJoin(p);
         sendMessage(new LoadRequest());
+
+        ProxySupportConfiguration config = TAB.getInstance().getConfiguration().getConfig().getProxySupport();
+        repeatTask(this::sendPlayers, config.getSyncInterval() * 1000);
+        repeatTask(() -> removeTimedOutProxies(config.getSyncTimeout() * 1000L), 1000);
+    }
+
+    private void repeatTask(@NotNull Runnable task, int intervalMillis) {
+        TAB.getInstance().getCpu().getProcessingThread().repeatTask(
+                new TimedCaughtTask(TAB.getInstance().getCpu(), task, getFeatureName(), CpuUsageCategory.PROXY_MESSAGE), intervalMillis);
+    }
+
+    private void sendPlayers() {
+        refreshIdCounter();
+        sendMessage(new PlayerSync(TAB.getInstance().getOnlinePlayers()));
+    }
+
+    /**
+     * Makes sure IDs keep growing even if player's next update comes from another proxy or from this proxy after
+     * a restart. Otherwise, their data would be considered older than what the other proxies already have.
+     */
+    private void refreshIdCounter() {
+        idCounter.accumulateAndGet(System.currentTimeMillis() * 1000, Math::max);
+    }
+
+    /**
+     * Returns current monotonic time in milliseconds.
+     *
+     * @return  current monotonic time in milliseconds
+     */
+    protected long currentTimeMillis() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+    }
+
+    private void removeTimedOutProxies(long timeoutMillis) {
+        long now = currentTimeMillis();
+        lastMessages.values().removeIf(time -> now - time > timeoutMillis);
+        lastRequests.keySet().retainAll(lastMessages.keySet());
+        for (ProxyPlayer player : proxyPlayers.values()) {
+            if (!lastMessages.containsKey(player.getProxy())) {
+                TAB.getInstance().debug("[Proxy Support] Removing " + player.getName() + ", because their proxy stopped responding");
+                removePlayer(player);
+            }
+        }
     }
 
     /**
@@ -139,6 +195,20 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
         proxyPlayers.remove(player.getUniqueId());
     }
 
+    /**
+     * Requests all players from specified proxy, unless they were already requested recently.
+     *
+     * @param   proxy
+     *          ID of proxy to request players from
+     */
+    public void requestPlayers(@NotNull String proxy) {
+        long now = currentTimeMillis();
+        Long lastRequest = lastRequests.get(proxy);
+        if (lastRequest != null && now - lastRequest < REQUEST_COOLDOWN_MILLIS) return;
+        lastRequests.put(proxy, now);
+        sendMessage(new PlayerSyncRequest(proxy));
+    }
+
     @Override
     public void unload() {
         for (TabPlayer p : TAB.getInstance().getOnlinePlayers()) onQuit(p);
@@ -147,6 +217,7 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
 
     @Override
     public void onJoin(@NotNull TabPlayer p) {
+        refreshIdCounter();
         sendMessage(new PlayerJoin(p));
     }
 
