@@ -30,7 +30,17 @@ dependencies {
         exclude("org.slf4j", "slf4j-api")
     }
     implementation("com.saicone.delivery4j:extension-guava:1.1.1")
+
+    testImplementation(platform("org.junit:junit-bom:5.13.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.mockito:mockito-core:5.25.0")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+// Plugin expects these to be provided by the server
+configurations.testImplementation { extendsFrom(configurations.compileOnlyApi.get()) }
+
+tasks.test { useJUnitPlatform() }
 
 sourceSets.main {
     blossom {
