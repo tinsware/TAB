@@ -11,6 +11,9 @@ allprojects {
     ext.set("website", "https://github.com/NEZNAMY/TAB")
     ext.set("author", "NEZNAMY")
     ext.set("credits", "Joseph T. McQuigg (JT122406)")
+
+    // Version of this fork, keep below the original one to avoid merge conflicts
+    version = "$version-tins.${rootProject.file("tins-build.txt").readText().trim()}"
 }
 
 val platformPaths = setOf(

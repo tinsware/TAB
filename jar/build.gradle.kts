@@ -52,7 +52,7 @@ val moddedPlatforms: List<Project> = moddedPaths.map { rootProject.project(it) }
 
 tasks {
     shadowJar {
-        archiveFileName.set("TAB v${project.version}.jar")
+        archiveFileName.set("TAB-${project.version}.jar")
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 
         fun registerPlatform(project: Project, jarTask: AbstractArchiveTask) {
