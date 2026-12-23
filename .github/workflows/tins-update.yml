@@ -1,0 +1,138 @@
+# Merges new official TAB releases into the tins branch, builds them and publishes the result.
+# Scheduled runs only work if tins is the default branch.
+name: Tins update
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: tins-update
+
+jobs:
+  # Runs code from upstream, therefore has no write access
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      new: ${{ steps.check.outputs.new }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: tins
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for a new release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/NEZNAMY/TAB/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Unexpected tag: $tag"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          git fetch --no-tags https://github.com/NEZNAMY/TAB.git "refs/tags/$tag:refs/tags/$tag" --force
+          if git merge-base --is-ancestor "$tag" HEAD; then
+            echo "$tag is already merged"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Merge
+        if: steps.check.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-ff --no-commit "$TAG"
+          # Workflow token is not allowed to push changes in workflows, keep ours
+          git rm -rq --cached .github/workflows
+          rm -rf .github/workflows
+          git checkout HEAD -- .github/workflows
+          echo 1 > tins-build.txt
+          git add tins-build.txt
+          git commit -m "Merge TAB $TAG"
+          git bundle create merge.bundle origin/tins..HEAD
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.new == 'true'
+        with:
+          name: merge
+          path: merge.bundle
+      - uses: actions/setup-java@v5
+        if: steps.check.outputs.new == 'true'
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Build and test
+        if: steps.check.outputs.new == 'true'
+        run: ./gradlew build
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.new == 'true'
+        with:
+          name: jar
+          path: jar/build/libs/TAB-${{ steps.check.outputs.tag }}-tins.1.jar
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: tins
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}
+      - name: Push, release and open an issue
+        run: |
+          git fetch "$RUNNER_TEMP/merge/merge.bundle" HEAD
+          git merge --ff-only FETCH_HEAD
+          git push origin HEAD:refs/heads/tins
+          cd "$RUNNER_TEMP/jar"
+          version="$TAG-tins.1"
+          sha=$(sha256sum "TAB-$version.jar" | cut -d ' ' -f 1)
+          url=$(gh release create "$version" "TAB-$version.jar" --target tins --title "$version" \
+            --notes "Resmî TAB $TAG ve proxy eşitleme düzeltmesi. sha256: \`$sha\`")
+          gh issue create --title "TAB $version hazır" \
+            --body "Resmî TAB $TAG birleştirildi, testler geçti ve sürüm yayınlandı: $url
+
+          sha256: \`$sha\`
+
+          Sunuculara kurulum elle yapılır. Bütün proxy'lerde aynı jar olmalı."
+
+  report-failure:
+    needs: [build, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: TAB ${{ needs.build.outputs.tag }} otomatik güncellemesi başarısız
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          if gh issue list --state open --limit 200 --json title --jq '.[].title' | grep -qxF "$TITLE"; then exit 0; fi
+          gh issue create --title "$TITLE" \
+            --body "Birleştirme, derleme, test ya da yayınlama adımı durdu. Ayrıntı: $RUN_URL"
+
+  # GitHub disables scheduled workflows after 60 days without commits
+  keep-enabled:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/tins-update.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
