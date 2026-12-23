@@ -49,6 +49,7 @@ public class ServerSwitch extends ProxyMessage {
             data.setServer(newServer);
             return;
         }
+        if (!isFromOwner(target)) return; // Already connected to another proxy
         target.setServer(newServer);
         TAB.getInstance().getFeatureManager().onServerSwitch(target);
     }

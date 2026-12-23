@@ -86,6 +86,7 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
         ProxyMessage proxyMessage;
         try {
             proxyMessage = function.apply(in);
+            proxyMessage.setSender(proxy);
             TAB.getInstance().debug("[Proxy Support] Decoded message " + proxyMessage);
         } catch (Exception e) {
             TAB.getInstance().getErrorManager().printError("Failed to decode proxy message \"" + new String(Base64.getDecoder().decode(msg)) + "\" ", e);
@@ -125,6 +126,17 @@ public abstract class ProxySupport extends TabFeature implements JoinListener, Q
         register();
         for (TabPlayer p : TAB.getInstance().getOnlinePlayers()) onJoin(p);
         sendMessage(new LoadRequest());
+    }
+
+    /**
+     * Removes player who is no longer connected to another proxy.
+     *
+     * @param   player
+     *          Player to remove
+     */
+    public void removePlayer(@NotNull ProxyPlayer player) {
+        TAB.getInstance().getFeatureManager().onQuit(player);
+        proxyPlayers.remove(player.getUniqueId());
     }
 
     @Override

@@ -2,8 +2,11 @@ package me.neznamy.tab.shared.features.proxy.message;
 
 import com.google.common.io.ByteArrayDataInput;
 import com.google.common.io.ByteArrayDataOutput;
+import lombok.Getter;
+import lombok.Setter;
 import me.neznamy.tab.shared.TAB;
 import me.neznamy.tab.shared.cpu.ThreadExecutor;
+import me.neznamy.tab.shared.features.proxy.ProxyPlayer;
 import me.neznamy.tab.shared.features.proxy.ProxySupport;
 import me.neznamy.tab.shared.platform.TabList;
 import org.jetbrains.annotations.NotNull;
@@ -12,6 +15,12 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 public abstract class ProxyMessage {
+
+    /** ID of the proxy this message came from, {@code null} if it was created on this proxy */
+    @Nullable
+    @Getter
+    @Setter
+    private String sender;
 
     @Nullable
     public ThreadExecutor getCustomThread() {
@@ -52,6 +61,17 @@ public abstract class ProxyMessage {
     public abstract void write(@NotNull ByteArrayDataOutput out);
 
     public abstract void process(@NotNull ProxySupport proxySupport);
+
+    /**
+     * Returns {@code true} if this message came from the proxy which the player is currently connected to.
+     *
+     * @param   player
+     *          Player to check
+     * @return  {@code true} if sender owns the player, {@code false} if not
+     */
+    protected boolean isFromOwner(@NotNull ProxyPlayer player) {
+        return player.getProxy().equals(sender);
+    }
 
     public void unknownPlayer(@NotNull String playerId, @NotNull String action) {
         TAB.getInstance().debug("[Proxy Support] Unable to process " + action + " of proxy player " + playerId + ", because no such player exists. Queueing data.");

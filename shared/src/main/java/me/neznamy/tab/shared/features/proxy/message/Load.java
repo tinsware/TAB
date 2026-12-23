@@ -55,6 +55,9 @@ public class Load extends ProxyMessage {
     @Override
     public void process(@NotNull ProxySupport proxySupport) {
         for (PlayerJoin join : decodedPlayers) {
+            // This may be outdated already, only the real join message is allowed to move player from another proxy
+            if (proxySupport.getProxyPlayers().containsKey(join.getUniqueId())) continue;
+            join.setSender(getSender());
             join.process(proxySupport);
         }
     }

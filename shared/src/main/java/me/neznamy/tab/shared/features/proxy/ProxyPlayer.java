@@ -41,6 +41,10 @@ public class ProxyPlayer {
     @NotNull
     public Server server;
 
+    /** ID of the proxy the player is connected to */
+    @NotNull
+    private final String proxy;
+
     /** Whether player is vanished or not */
     private boolean vanished;
 
@@ -88,9 +92,12 @@ public class ProxyPlayer {
      *          Whether player has {@link Permission#STAFF} permission or not
      * @param   skin
      *          Player's skin for global playerlist, null if not set
+     * @param   proxy
+     *          ID of the proxy the player is connected to
      */
     public ProxyPlayer(@NotNull UUID uniqueId, @NotNull UUID tablistId, @NotNull String name,
-                       @NotNull Server server, boolean vanished, boolean staff, @Nullable TabList.Skin skin) {
+                       @NotNull Server server, boolean vanished, boolean staff, @Nullable TabList.Skin skin,
+                       @NotNull String proxy) {
         this.uniqueId = uniqueId;
         this.tablistId = tablistId;
         this.name = name;
@@ -99,6 +106,7 @@ public class ProxyPlayer {
         this.vanished = vanished;
         this.staff = staff;
         this.skin = skin;
+        this.proxy = proxy;
     }
 
     /**

@@ -48,6 +48,7 @@ public class UpdateVanishStatus extends ProxyMessage {
             data.setVanished(vanished);
             return;
         }
+        if (!isFromOwner(target)) return; // Already connected to another proxy
         target.setVanished(vanished);
         TAB.getInstance().getFeatureManager().onVanishStatusChange(target);
     }

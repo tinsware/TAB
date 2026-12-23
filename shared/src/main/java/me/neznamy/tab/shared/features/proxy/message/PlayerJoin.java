@@ -2,6 +2,7 @@ package me.neznamy.tab.shared.features.proxy.message;
 
 import com.google.common.io.ByteArrayDataInput;
 import com.google.common.io.ByteArrayDataOutput;
+import lombok.Getter;
 import lombok.ToString;
 import me.neznamy.tab.shared.TAB;
 import me.neznamy.tab.shared.TabConstants;
@@ -22,7 +23,7 @@ import java.util.UUID;
 @ToString
 public class PlayerJoin extends ProxyMessage {
 
-    @NotNull private final UUID uniqueId;
+    @Getter @NotNull private final UUID uniqueId;
     @NotNull private final UUID tablistId;
     @NotNull private final String name;
     @NotNull private final Server server;
@@ -75,8 +76,14 @@ public class PlayerJoin extends ProxyMessage {
 
     @Override
     public void process(@NotNull ProxySupport proxySupport) {
-        ProxyPlayer decodedPlayer = new ProxyPlayer(uniqueId, tablistId, name, server, vanished, staff, skin);
-        if (proxySupport.getProxyPlayers().containsKey(decodedPlayer.getUniqueId())) {
+        ProxyPlayer decodedPlayer = new ProxyPlayer(uniqueId, tablistId, name, server, vanished, staff, skin, getSender());
+        ProxyPlayer current = proxySupport.getProxyPlayers().get(uniqueId);
+        if (current != null && !isFromOwner(current)) {
+            // Player moved here from another proxy, whose quit message did not arrive (yet)
+            proxySupport.removePlayer(current);
+            current = null;
+        }
+        if (current != null) {
             TAB.getInstance().debug("[Proxy Support] The proxy player " + decodedPlayer.getName() + " is already connected, cannot process join.");
             return;
         }
