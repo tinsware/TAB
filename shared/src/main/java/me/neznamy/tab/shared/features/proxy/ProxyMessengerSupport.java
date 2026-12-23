@@ -5,6 +5,7 @@ import com.saicone.delivery4j.Broker;
 import me.neznamy.tab.shared.TAB;
 import me.neznamy.tab.shared.chat.TabTextColor;
 import me.neznamy.tab.shared.chat.component.TabTextComponent;
+import me.neznamy.tab.shared.cpu.ThreadExecutor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -17,6 +18,10 @@ public class ProxyMessengerSupport extends ProxySupport {
 
     @NotNull
     private final Supplier<Broker> brokerSupplier;
+
+    /** Single thread for sending, so messages keep their order and can be waited for on shutdown */
+    @NotNull
+    private final ThreadExecutor sendingThread = new ThreadExecutor("TAB Proxy Message Sending Thread");
 
     @Nullable
     private AbstractMessenger messenger;
@@ -55,6 +60,7 @@ public class ProxyMessengerSupport extends ProxySupport {
                     return broker;
                 }
             };
+            messenger.setExecutor(sendingThread::execute);
             messenger.subscribe(getChannelName()).consume((channel, lines) -> processMessage(lines[0])).cache(true);
             messenger.start();
             TAB.getInstance().getPlatform().logInfo(new TabTextComponent("Successfully connected to " + messengerName, TabTextColor.GREEN));
@@ -65,6 +71,7 @@ public class ProxyMessengerSupport extends ProxySupport {
 
     @Override
     public void unregister() {
+        sendingThread.shutdown(); // Send everything that is still queued before closing the connection
         if (messenger == null) return;
         messenger.close();
         messenger.clear();
