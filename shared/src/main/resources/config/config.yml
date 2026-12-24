@@ -171,6 +171,8 @@ global-playerlist:
   spy-servers:
     - spyserver1
     - spyserver2
+  # Servers that do not add their own players into tablist (limbo servers), plugin will add them instead
+  servers-without-playerlist: []
   server-groups:
     lobbies:
       - lobby1

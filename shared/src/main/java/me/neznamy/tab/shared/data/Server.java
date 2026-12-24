@@ -22,6 +22,9 @@ public class Server {
     /** Flag tracking whether this server is marked as spy-server in global playerlist configuration or not */
     private boolean isSpyServer;
 
+    /** Flag tracking whether this server is marked as not adding its own players into tablist */
+    private boolean withoutPlayerlist;
+
     /** Server group this server is part of, null if global playerlist is disabled */
     @Nullable
     @Setter
@@ -56,6 +59,25 @@ public class Server {
      */
     public void markSpyServer() {
         isSpyServer = true;
+    }
+
+    /**
+     * Marks this server as one that does not add its own players into tablist.
+     */
+    public void markWithoutPlayerlist() {
+        withoutPlayerlist = true;
+    }
+
+    /**
+     * Checks whether this server adds players from the other server into tablist of its players.
+     * This is only true for players on the same server, unless configured otherwise.
+     *
+     * @param   other
+     *          Server of the displayed player
+     * @return  {@code true} if this server lists players of the other server, {@code false} if not
+     */
+    public boolean listsPlayersOf(@NotNull Server other) {
+        return this == other && !withoutPlayerlist;
     }
 
     /**

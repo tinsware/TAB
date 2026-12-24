@@ -67,7 +67,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
         if (configuration.isUpdateLatency()) addUsedPlaceholder(TabConstants.Placeholder.PING);
         for (TabPlayer viewer : onlinePlayers.getPlayers()) {
             for (TabPlayer displayed : onlinePlayers.getPlayers()) {
-                if (viewer.server == displayed.server) continue;
+                if (isListedByServer(viewer, displayed)) continue;
                 if (shouldSee(viewer, displayed)) {
                     viewer.getTabList().addEntry(getAddInfoData(displayed, viewer));
                 }
@@ -92,7 +92,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
     public void unload() {
         for (TabPlayer displayed : onlinePlayers.getPlayers()) {
             for (TabPlayer viewer : onlinePlayers.getPlayers()) {
-                if (displayed.server != viewer.server) viewer.getTabList().removeEntry(displayed.getTablistId());
+                if (!isListedByServer(viewer, displayed)) viewer.getTabList().removeEntry(displayed.getTablistId());
             }
         }
     }
@@ -101,7 +101,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
     public void onJoin(@NotNull TabPlayer connectedPlayer) {
         onlinePlayers.addPlayer(connectedPlayer);
         for (TabPlayer all : onlinePlayers.getPlayers()) {
-            if (connectedPlayer.server == all.server) continue;
+            if (isListedByServer(all, connectedPlayer)) continue;
             if (shouldSee(all, connectedPlayer)) {
                 all.getTabList().addEntry(getAddInfoData(connectedPlayer, all));
             }
@@ -111,7 +111,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
         }
         if (proxy != null) {
             for (ProxyPlayer proxied : proxy.getProxyPlayers().values()) {
-                if (proxied.server != connectedPlayer.server && shouldSee(connectedPlayer, proxied)) {
+                if (!connectedPlayer.server.listsPlayersOf(proxied.server) && shouldSee(connectedPlayer, proxied)) {
                     connectedPlayer.getTabList().addEntry(proxied.asEntry());
                 }
             }
@@ -122,7 +122,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
     public void onQuit(@NotNull TabPlayer disconnectedPlayer) {
         onlinePlayers.removePlayer(disconnectedPlayer);
         for (TabPlayer all : onlinePlayers.getPlayers()) {
-            if (disconnectedPlayer.server == all.server) continue; // Already removed by server itself
+            if (isListedByServer(all, disconnectedPlayer)) continue; // Already removed by server itself
             all.getTabList().removeEntry(disconnectedPlayer.getTablistId());
         }
     }
@@ -136,7 +136,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
             for (TabPlayer all : onlinePlayers.getPlayers()) {
                 // Remove for everyone and add back if visible, easy solution to display-others-as-spectators option
                 // Also do not remove/add players from the same server, let backend handle it
-                if (all.server != changed.server) {
+                if (!isListedByServer(all, changed)) {
                     all.getTabList().removeEntry(changed.getTablistId());
                     if (shouldSee(all, changed)) {
                         all.getTabList().addEntry(getAddInfoData(changed, all));
@@ -150,13 +150,13 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
     public void onTabListClear(@NotNull TabPlayer player) {
         for (TabPlayer all : onlinePlayers.getPlayers()) {
             // Ignore players on the same server, since the server already sends add packet
-            if (all.server != player.server && shouldSee(player, all)) {
+            if (!isListedByServer(player, all) && shouldSee(player, all)) {
                 player.getTabList().addEntry(getAddInfoData(all, player));
             }
         }
         if (proxy != null) {
             for (ProxyPlayer proxied : proxy.getProxyPlayers().values()) {
-                if (proxied.server != player.server && shouldSee(player, proxied)) {
+                if (!player.server.listsPlayersOf(proxied.server) && shouldSee(player, proxied)) {
                     player.getTabList().addEntry(proxied.asEntry());
                 }
             }
@@ -194,7 +194,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
     @Override
     public void onGameModeChange(@NotNull TabPlayer player) {
         for (TabPlayer viewer : onlinePlayers.getPlayers()) {
-            if (player.server != viewer.server && viewer.server.canSee(player.server)) {
+            if (!isListedByServer(viewer, player) && viewer.server.canSee(player.server)) {
                 viewer.getTabList().updateGameMode(player, configuration.isOthersAsSpectators() ? 3 : player.getGamemode());
             }
         }
@@ -229,10 +229,23 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
     public void refresh(@NotNull TabPlayer refreshed, boolean force) {
         //player ping changed, must manually update latency for players on other servers
         for (TabPlayer viewer : onlinePlayers.getPlayers()) {
-            if (refreshed.server != viewer.server && viewer.server.canSee(refreshed.server)) {
+            if (!isListedByServer(viewer, refreshed) && viewer.server.canSee(refreshed.server)) {
                 viewer.getTabList().updateLatency(refreshed, refreshed.getPing());
             }
         }
+    }
+
+    /**
+     * Returns {@code true} if viewer's server adds the player into viewer's tablist by itself, {@code false} if we should.
+     *
+     * @param   viewer
+     *          Player viewing the tablist
+     * @param   displayed
+     *          Player who is being displayed
+     * @return  {@code true} if server handles the entry, {@code false} if not
+     */
+    private boolean isListedByServer(@NotNull TabPlayer viewer, @NotNull TabPlayer displayed) {
+        return viewer == displayed || viewer.server.listsPlayersOf(displayed.server);
     }
 
     private boolean shouldSee(@NotNull TabPlayer viewer, @NotNull ProxyPlayer target) {
@@ -248,7 +261,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
     @Override
     public void onJoin(@NotNull ProxyPlayer player) {
         for (TabPlayer viewer : onlinePlayers.getPlayers()) {
-            if (shouldSee(viewer, player) && viewer.server != player.server) {
+            if (shouldSee(viewer, player) && !viewer.server.listsPlayersOf(player.server)) {
                 viewer.getTabList().addEntry(player.asEntry());
             }
         }
@@ -257,7 +270,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
     @Override
     public void onServerSwitch(@NotNull ProxyPlayer player) {
         for (TabPlayer viewer : onlinePlayers.getPlayers()) {
-            if (viewer.server == player.server) continue;
+            if (viewer.server.listsPlayersOf(player.server)) continue;
             if (shouldSee(viewer, player)) {
                 viewer.getTabList().addEntry(player.asEntry());
             } else {
@@ -271,7 +284,7 @@ public class GlobalPlayerList extends RefreshableFeature implements JoinListener
         TabPlayer connected = TAB.getInstance().getPlayer(player.getUniqueId());
         for (TabPlayer viewer : onlinePlayers.getPlayers()) {
             // Make sure to not remove player if they are connected already and added into tablist by the server
-            if (player.server != viewer.server && (connected == null || !shouldSee(viewer, connected))) {
+            if (!viewer.server.listsPlayersOf(player.server) && (connected == null || !shouldSee(viewer, connected))) {
                 viewer.getTabList().removeEntry(player.getTablistId());
             }
         }

@@ -22,6 +22,9 @@ public class GlobalPlayerListConfiguration {
     @NotNull private final List<String> spyServers;
     @NotNull private final Map<String, List<String>> sharedServers;
 
+    /** Servers which do not add their own players into tablist, such as limbo servers */
+    @NotNull private final List<String> serversWithoutPlayerlist;
+
     /**
      * Returns instance of this class created from given configuration section. If there are
      * issues in the configuration, console warns are printed.
@@ -34,7 +37,7 @@ public class GlobalPlayerListConfiguration {
     public static GlobalPlayerListConfiguration fromSection(@NotNull ConfigurationSection section) {
         // Check keys
         section.checkForUnknownKey(Arrays.asList("enabled", "display-others-as-spectators", "display-vanished-players-as-spectators",
-                "isolate-unlisted-servers", "update-latency", "spy-servers", "server-groups"));
+                "isolate-unlisted-servers", "update-latency", "spy-servers", "server-groups", "servers-without-playerlist"));
 
         ConfigurationSection serverGroupSection = section.getConfigurationSection("server-groups");
         Map<String, List<String>> sharedServers = new HashMap<>();
@@ -53,6 +56,9 @@ public class GlobalPlayerListConfiguration {
             }
         }
 
+        // Optional to not require changes in existing configs
+        List<String> serversWithoutPlayerlist = section.getStringList("servers-without-playerlist");
+
         return new GlobalPlayerListConfiguration(
                 section,
                 section.getBoolean("display-others-as-spectators", false),
@@ -60,7 +66,8 @@ public class GlobalPlayerListConfiguration {
                 section.getBoolean("isolate-unlisted-servers", false),
                 section.getBoolean("update-latency", false),
                 section.getStringList("spy-servers", Collections.singletonList("spyserver1")),
-                sharedServers
+                sharedServers,
+                serversWithoutPlayerlist == null ? Collections.emptyList() : serversWithoutPlayerlist
         );
     }
 }

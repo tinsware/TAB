@@ -40,6 +40,9 @@ public class DataManager {
             for (String server : configuration.getSpyServers()) {
                 servers.computeIfAbsent(server, Server::new).markSpyServer();
             }
+            for (String server : configuration.getServersWithoutPlayerlist()) {
+                servers.computeIfAbsent(server, Server::new).markWithoutPlayerlist();
+            }
             for (Map.Entry<String, List<String>> entry : configuration.getSharedServers().entrySet()) {
                 serverGroups.put(entry.getKey(), new ServerGroup(entry.getKey(), entry.getValue()));
             }
